@@ -37,6 +37,13 @@ hardware encoder paths because it avoids unnecessary RGB round-trips.
 
 ## Build
 
+### Downloadable Windows release
+
+For the easiest Windows installation, download the
+`gst-alphapack-v1.2.0-windows-x64.zip` asset from the
+[GitHub Releases page](https://github.com/CLOUDflex-broadcast/gst-alphapack/releases).
+Extract it and follow the included `README-WINDOWS.md`.
+
 ### Prerequisites (Ubuntu/Debian)
 ```bash
 sudo apt install \
