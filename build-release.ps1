@@ -76,10 +76,12 @@ if (Test-Path -LiteralPath $checksumPath) {
 Compress-Archive -LiteralPath $stageDir -DestinationPath $zipPath -CompressionLevel Optimal
 $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $packageName.zip" | Set-Content -LiteralPath $checksumPath -Encoding ascii
-Copy-Item `
-  -LiteralPath (Join-Path $PSScriptRoot "release\RELEASE_NOTES_v$Version.md") `
-  -Destination $distDir `
-  -Force
+$releaseNotesPath = Join-Path $PSScriptRoot "release\RELEASE_NOTES_v$Version.md"
+if (Test-Path -LiteralPath $releaseNotesPath) {
+  Copy-Item -LiteralPath $releaseNotesPath -Destination $distDir -Force
+} else {
+  Write-Warning "No release notes found at $releaseNotesPath; continuing without them."
+}
 
 Write-Host ""
 Write-Host "Release package created:"

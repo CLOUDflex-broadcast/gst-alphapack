@@ -1,0 +1,87 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: Windows x64
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+
+      - name: Validate tag and set version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(?<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$') {
+            throw "Tag '$tag' is invalid. Expected a semantic version such as v1.2.0 or v1.2.0-rc.1."
+          }
+          "VERSION=$($Matches.version)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install GStreamer SDK
+        shell: pwsh
+        run: |
+          choco install gstreamer gstreamer-devel --version=1.26.9 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            throw "GStreamer installation failed with exit code $LASTEXITCODE."
+          }
+
+          $gstRoot = [Environment]::GetEnvironmentVariable(
+            'GSTREAMER_1_0_ROOT_MSVC_X86_64',
+            [EnvironmentVariableTarget]::Machine
+          )
+          if (-not $gstRoot -or -not (Test-Path -LiteralPath $gstRoot)) {
+            throw "GStreamer MSVC x64 installation directory was not found."
+          }
+
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$gstRoot" |
+            Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          (Join-Path $gstRoot 'bin') |
+            Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build, test, and package
+        shell: pwsh
+        run: ./build-release.ps1 -Version $env:VERSION
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $package = "dist/gst-alphapack-v$env:VERSION-windows-x64.zip"
+          $checksum = "$package.sha256"
+          $notes = "release/RELEASE_NOTES_v$env:VERSION.md"
+
+          $arguments = @(
+            'release', 'create', $tag,
+            $package, $checksum,
+            '--verify-tag',
+            '--title', "gst-alphapack $tag"
+          )
+
+          if (Test-Path -LiteralPath $notes) {
+            $arguments += @('--notes-file', $notes)
+          } else {
+            $arguments += '--generate-notes'
+          }
+          if ($env:VERSION -match '-') {
+            $arguments += '--prerelease'
+          }
+
+          & gh @arguments
+          if ($LASTEXITCODE -ne 0) {
+            throw "GitHub release creation failed with exit code $LASTEXITCODE."
+          }
